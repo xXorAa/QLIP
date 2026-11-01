@@ -1,0 +1,5 @@
+QLTerm ROM=js RAM=192KB TCP port=23
+real libslirp guest negotiation: PASS
+real libslirp guest typed data: PASS
+guest byte count: 38 emulator exit: 0
+screenshot: /mnt/data/qlip-r4-qlterm/docs/R4-Telnet-default23.ppm

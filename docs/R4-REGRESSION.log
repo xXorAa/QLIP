@@ -1,0 +1,11 @@
+PASS js QLIPTCP native uIP + QDOS + SLIP
+PASS js QLIPDEV native uIP + QDOS + SLIP
+PASS js QLIPUDP native uIP + QDOS + SLIP
+PASS js independent EXEC jobs: TCP, hostname DNS, UDP
+PASS minerva QLIPTCP native uIP + QDOS + SLIP
+PASS minerva QLIPDEV native uIP + QDOS + SLIP
+PASS minerva QLIPUDP native uIP + QDOS + SLIP
+PASS minerva independent EXEC jobs: TCP, hostname DNS, UDP
+PASS mock libslirp loopback-only host forwarding config
+PASS malformed host-forward arguments rejected
+ALL R3 INTEGRATION GATES PASS (synthetic peer; real libslirp not tested)
