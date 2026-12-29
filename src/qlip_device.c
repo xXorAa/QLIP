@@ -1,6 +1,6 @@
 /* Native QDOS IOSS driver with bounded mailbox for a resident uIP job.
- * Driver's assembly path runs in supervisor mode and never enters C.
- * R3: numeric and DNS TCP/UDP connect; SCK_ and advanced IP traps pending.
+ * Supervisor trap helpers only publish bounded requests. All uIP/DNS
+ * work remains in the resident job.
  */
 #include "qlip_device.h"
 #include "qlip_net.h"
@@ -105,12 +105,19 @@ void qlip_device_step(void) {
     if(d->state==0 && owned[i]>=0) {
       qlip_tcp_disconnect(owned[i]);owned[i]=-1;
     }
+    if(d->protocol==3 && d->state==7) {
+      if(dns_owner!=-1)continue;
+      if(qlip_dns_start(d->name)<0) {d->state=9;continue;}
+      dns_owner=(int)i;d->state=5;
+      continue;
+    }
     if(d->state==5 && dns_owner==(int)i) {
       rs=qlip_dns_poll(addr);
       if(rs>0) {
         dns_owner=-1;
-        connect_slot(d,i,addr,dns_port);
-      } else if(rs<0) {dns_owner=-1;d->state=4;}
+        if(d->protocol==3) {memcpy(d->rx,addr,4);d->state=8;}
+        else connect_slot(d,i,addr,dns_port);
+      } else if(rs<0) {dns_owner=-1;d->state=d->protocol==3?9:4;}
       continue;
     }
     if(d->state==0) {
