@@ -1,5 +1,38 @@
 # QLIP R4 — native QDOS resident TCP/IP + live QLTerm Telnet
 
+## CP2200 / SMSQ/E target
+
+`QLIPNET_CP2200` builds the resident service for Q68 CP2200 Ethernet instead
+of the SER1I SLIP transport. It uses the existing uIP stack with Ethernet
+headers and uIP ARP; the current network configuration is static
+10.0.2.15/24 with gateway 10.0.2.2, matching sQ68Lay's libslirp network.
+Build it with the original uIP 1.0 sources available through `UIP` and a
+QDOS-GCC toolchain, for example:
+
+```sh
+make QDOS_GCC=/path/to/qdos-gcc UIP=/path/to/uip CFLAGS='-O1 -Wall' \
+  QLIPNET_CP2200 QLIPSCKPROBE
+```
+
+`make test-cp2200 test-arp test-slirp SQ68LAY=../sQ68Lay UIP=/path/to/uip`
+checks register-level TX/RX against sQ68Lay's production CP2200 model, uIP
+ARP behavior, and a real libslirp gateway ARP reply through sQ68Lay's
+`q68_net`/CP2200 backend. These are host-side integration tests.
+
+The outbound socket-library path is now also guest-tested under SMSQ/E in
+sQ68Lay with real libslirp: case-insensitive `SCK_` control opens,
+`IP_GETHOSTBYNAME` (numeric and DNS), anonymous `TCP_` plus `IP_CONNECT`,
+`IP_SEND`/short `IP_RECV`, and close. The existing qdos-irc executable
+registered with a controlled host IRC endpoint, displayed its welcome and
+replied to PING. See `docs/SCK-CP2200.md` for evidence and reproduction.
+This is not the complete socket ABI: bind/listen/accept, options, fcntl,
+ioctl, detailed IP_ERRNO mapping and other netdb operations remain pending.
+Physical Q68 hardware has not been tested.
+
+The checkout lacks its Makefile-default `upstream/uip-master/uip` directory;
+supply original uIP 1.0 through `UIP`. With QDOS-GCC 16.2.0, `-Os` currently
+emits a CCR instruction rejected by the assembler; verification uses `-O1`.
+
 R4 changes only the native QDOS driver and uIP integration relative to
 frozen R3. **Live QLTerm Telnet is verified with real libslirp** on the JS
 ROM at 192 and 256 KB. See `docs/R4-QLTERM-LIVE.md` for the fixes,
@@ -26,9 +59,11 @@ project-specific. No native QDOS networking is redirected into QLBox IPDEV.
 - **QLBox R27 host:** `--ipdev off --slip ser1 --modem ser2` continues to
   keep the old IPDEV optional, with independent SLIP/modem devices; new
   `--slip-forward 8080:80` loopback-only inbound TCP mapping.
-- **Not verified:** actual real libslirp NAT (system library unavailable in
-  test environment), inbound QDOS TCP accept/listen, full sQLux/UQLX `SCK_`
-  and IP_* ABI, QLTerm unchanged, real serial hardware, HTTP server.
+- **Not verified (historical R3 baseline):** actual real libslirp NAT
+  (system library unavailable in that test environment), inbound QDOS TCP
+  accept/listen, full sQLux/UQLX `SCK_` and IP_* ABI, QLTerm unchanged,
+  real serial hardware, HTTP server. See the CP2200 section above for the
+  newly validated outbound socket path.
 - **128 KiB stock QL:** service can start, but concurrent service + client
   has **not** passed there. The same pair passes at 256/640 KiB.
 - **Caveats:** cross-job IO.SBYTE / IO.FBYTE works; bulk IO.SSTRG from a
