@@ -91,14 +91,17 @@ project test runner. Its `--name` must identify a new run directory.
 
 ## Build and use
 
-The Makefile-default upstream/uip-master tree is missing from this checkout.
-For the verification, original Adam Dunkels uIP 1.0 was fetched at commit
-`a49def743f6e5c7d0c0f2d724f0b8e0c563a4a37` and supplied with UIP. It was
-not replaced with a host stack or modified to implement socket calls.
+Original Adam Dunkels uIP 1.0 is included as the `upstream/uip-master`
+submodule from https://github.com/adamdunkels/uip.git, pinned to commit
+`a49def743f6e5c7d0c0f2d724f0b8e0c563a4a37`, the revision used for verification.
+It is not replaced with a host stack or modified to implement socket calls.
+Initialize it after cloning (or clone with `--recurse-submodules`); the
+Makefile uses `upstream/uip-master/uip` without a `UIP` override:
 
-    make QDOS_GCC=/path/to/qdos-gcc UIP=/path/to/uip \
+    git submodule update --init --recursive
+    make QDOS_GCC=/path/to/qdos-gcc \
       CFLAGS='-O1 -Wall' QLIPNET_CP2200 QLIPSCKPROBE
-    make UIP=/path/to/uip SQ68LAY=../sQ68Lay \
+    make SQ68LAY=../sQ68Lay \
       test-cp2200 test-arp test-slirp
 
 GCC 16.2.0's `-Os` currently emits `%ccr` syntax rejected by this QDOS

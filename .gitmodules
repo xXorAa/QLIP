@@ -1,0 +1,3 @@
+[submodule "upstream/uip-master"]
+	path = upstream/uip-master
+	url = https://github.com/adamdunkels/uip.git

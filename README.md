@@ -6,15 +6,16 @@
 of the SER1I SLIP transport. It uses the existing uIP stack with Ethernet
 headers and uIP ARP; the current network configuration is static
 10.0.2.15/24 with gateway 10.0.2.2, matching sQ68Lay's libslirp network.
-Build it with the original uIP 1.0 sources available through `UIP` and a
-QDOS-GCC toolchain, for example:
+Initialize the pinned original uIP 1.0 submodule and build with a QDOS-GCC
+toolchain:
 
 ```sh
-make QDOS_GCC=/path/to/qdos-gcc UIP=/path/to/uip CFLAGS='-O1 -Wall' \
+git submodule update --init --recursive
+make QDOS_GCC=/path/to/qdos-gcc CFLAGS='-O1 -Wall' \
   QLIPNET_CP2200 QLIPSCKPROBE
 ```
 
-`make test-cp2200 test-arp test-slirp SQ68LAY=../sQ68Lay UIP=/path/to/uip`
+`make test-cp2200 test-arp test-slirp SQ68LAY=../sQ68Lay`
 checks register-level TX/RX against sQ68Lay's production CP2200 model, uIP
 ARP behavior, and a real libslirp gateway ARP reply through sQ68Lay's
 `q68_net`/CP2200 backend. These are host-side integration tests.
@@ -29,9 +30,12 @@ This is not the complete socket ABI: bind/listen/accept, options, fcntl,
 ioctl, detailed IP_ERRNO mapping and other netdb operations remain pending.
 Physical Q68 hardware has not been tested.
 
-The checkout lacks its Makefile-default `upstream/uip-master/uip` directory;
-supply original uIP 1.0 through `UIP`. With QDOS-GCC 16.2.0, `-Os` currently
-emits a CCR instruction rejected by the assembler; verification uses `-O1`.
+The `upstream/uip-master` submodule uses https://github.com/adamdunkels/uip.git,
+pinned to `a49def743f6e5c7d0c0f2d724f0b8e0c563a4a37`, the original uIP 1.0
+sources used for validation. New clones can use `git clone --recurse-submodules`.
+The Makefile uses its `uip` directory by default; `UIP` remains overridable.
+With QDOS-GCC 16.2.0, `-Os` currently emits a CCR instruction rejected by the
+assembler; verification uses `-O1`.
 
 R4 changes only the native QDOS driver and uIP integration relative to
 frozen R3. **Live QLTerm Telnet is verified with real libslirp** on the JS
