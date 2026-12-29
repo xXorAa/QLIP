@@ -5,6 +5,10 @@
 #include <qdos.h>
 #include <string.h>
 #include "qlip_net.h"
+#ifdef QLIP_CP2200
+#include "qlip_cp2200.h"
+#include "uip_arp.h"
+#endif
 #define SL_END 0300
 #define SL_ESC 0333
 #define SL_ESC_END 0334
@@ -12,17 +16,30 @@
 #define QLIP_TX_TIMEOUT 5
 #define QLIP_SERIAL_BUDGET 256
 struct qlip_socket qlip_sockets[QLIP_SOCKETS];
+#ifndef QLIP_CP2200
 static chanid_t serial_ch = -1;
 static unsigned char input[QLIP_RX_MAX];
 static unsigned rxpos, rxesc, rxbad;
+#endif
 static long last_second;
+#ifdef QLIP_CP2200
+static int cp2200_active;
+static long last_arp_second;
+#endif
 static int errflag;
+#ifndef QLIP_CP2200
 static int emit(unsigned char c) {
   int r = io_sbyte(serial_ch, QLIP_TX_TIMEOUT, c);
   if(r) errflag = r;
   return r;
 }
+#endif
 static void output(void) {
+#ifdef QLIP_CP2200
+  if(!uip_len || !cp2200_active) return;
+  uip_arp_out();
+  if(uip_len && qlip_cp2200_send(uip_buf,uip_len))errflag=-1;
+#else
   unsigned i;
   if(!uip_len || serial_ch < 0) return;
   /* uIP with LLH_LEN=0 emits raw IPv4, exactly the RFC1055 payload. */
@@ -34,7 +51,13 @@ static void output(void) {
     } else if(emit(c)) return;
   }
   emit(SL_END);
+#endif
 }
+#ifdef QLIP_CP2200
+static void ethernet_reply(void) {
+  if(uip_len && qlip_cp2200_send(uip_buf,uip_len))errflag=-1;
+}
+#endif
 void qlip_tcp_appcall(void) {
   struct qlip_socket *s = uip_conn->appstate;
   if(!s || !s->used || s->tcp!=uip_conn) { if(uip_connected()) uip_abort(); return; }
@@ -80,11 +103,26 @@ void qlip_udp_appcall(void) {
 int qlip_init(const char *device) {
   uip_ipaddr_t ip, mask, router;
   int i;
+#ifdef QLIP_CP2200
+  unsigned char mac[6];
+  if(!device || strcmp(device,"CP2200"))return -1;
+  if(qlip_cp2200_init(mac))return -1;
+  for(i=0;i<6;i++)uip_ethaddr.addr[i]=mac[i];
+  cp2200_active=1;
+#else
   serial_ch=io_open(device,0);
   if(serial_ch<0) return (int)serial_ch;
+#endif
   memset(qlip_sockets,0,sizeof qlip_sockets);
-  rxpos=rxesc=rxbad=0;last_second=mt_rclck();errflag=0;
+  last_second=mt_rclck();errflag=0;
+#ifndef QLIP_CP2200
+  rxpos=rxesc=rxbad=0;
+#endif
   uip_init();
+#ifdef QLIP_CP2200
+  uip_arp_init();
+  last_arp_second=last_second;
+#endif
   qlip_dns_init();
   uip_ipaddr(ip,10,0,2,15);uip_sethostaddr(ip);
   uip_ipaddr(mask,255,255,255,0);uip_setnetmask(mask);
@@ -92,7 +130,14 @@ int qlip_init(const char *device) {
   for(i=0;i<QLIP_SOCKETS;i++) qlip_sockets[i].state=0;
   return 0;
 }
-void qlip_close(void) { if(serial_ch>=0) io_close(serial_ch); serial_ch=-1; }
+void qlip_close(void) {
+#ifdef QLIP_CP2200
+  cp2200_active=0;
+#else
+  if(serial_ch>=0) io_close(serial_ch);
+  serial_ch=-1;
+#endif
+}
 int qlip_tcp_connect(unsigned char a,unsigned char b,unsigned char c,unsigned char d,unsigned port) {
   unsigned i;
   uip_ipaddr_t addr;
@@ -133,7 +178,7 @@ int qlip_tcp_write(int s,const unsigned char *buf,unsigned n) {
   /* uip_send() copies before its MSS clamp: bound the copy here. */
   if(p->state!=2 || p->tx_len || !p->tcp ||
      n>(unsigned)p->tcp->mss ||
-     n>UIP_BUFSIZE-UIP_TCPIP_HLEN || n>QLIP_QUEUE) return -2;
+     n>UIP_BUFSIZE-UIP_LLH_LEN-UIP_TCPIP_HLEN || n>QLIP_QUEUE) return -2;
   if(n) memcpy(p->tx,buf,n);
   p->tx_len=n;p->tx_wait=1;
   /* Trigger the application poll without advancing TCP retransmission
@@ -205,6 +250,18 @@ int qlip_udp_read(int idx,unsigned char *buf,unsigned cap) {
 }
 /* One complete IP packet at a time; uIP buffer is shared and never reentered. */
 static void received(void) {
+#ifdef QLIP_CP2200
+  if(uip_len<14)return;
+  if(uip_buf[12]==0x08 && uip_buf[13]==0x06) {
+    uip_arp_arpin();
+    ethernet_reply();
+    return;
+  }
+  if(uip_buf[12]!=0x08 || uip_buf[13]!=0x00 || uip_len<34 ||
+     (uip_buf[14]>>4)!=4)return;
+  uip_input();
+  if(uip_len)output();
+#else
   if(!rxpos || rxbad || rxesc) return;
   if((input[0]>>4)!=4 || rxpos<20) return;
   if(rxpos>UIP_BUFSIZE) return;
@@ -212,14 +269,30 @@ static void received(void) {
   uip_len=rxpos;
   uip_input();
   if(uip_len) output();
+#endif
 }
 int qlip_pump(unsigned budget) {
   unsigned i;
   int rc;
+#ifndef QLIP_CP2200
   char c;
   unsigned x;
+#endif
+#ifdef QLIP_CP2200
+  size_t frame_len;
+  if(!cp2200_active) return -1;
+#else
   if(serial_ch<0) return -1;
+#endif
   if(budget>QLIP_SERIAL_BUDGET) budget=QLIP_SERIAL_BUDGET;
+#ifdef QLIP_CP2200
+  for(i=0;i<budget;i++) {
+    rc=qlip_cp2200_receive(uip_buf,UIP_BUFSIZE,&frame_len);
+    if(rc<=0)break;
+    uip_len=(u16_t)frame_len;
+    received();
+  }
+#else
   for(i=0;i<budget;i++) {
     rc=io_fbyte(serial_ch,0,&c);
     if(rc) break;
@@ -237,6 +310,7 @@ int qlip_pump(unsigned budget) {
       else input[rxpos++]=(unsigned char)x;
     }
   }
+#endif
   /* Run timers only when the guest QDOS clock advances.
    * Using the CPU poll count would make uIP time out immediately on
    * accelerated emulators or very fast hosts. QDOS RCLCK has 1 s
@@ -246,6 +320,12 @@ int qlip_pump(unsigned budget) {
     for(i=0;i<UIP_CONNS;i++) {uip_periodic(i);if(uip_len)output();}
 #if UIP_UDP
     for(i=0;i<UIP_UDP_CONNS;i++) {uip_udp_periodic(i);if(uip_len)output();}
+#endif
+#ifdef QLIP_CP2200
+    if(last_second-last_arp_second>=10) {
+      last_arp_second=last_second;
+      uip_arp_timer();
+    }
 #endif
   }
   return errflag;

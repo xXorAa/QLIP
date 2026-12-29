@@ -140,8 +140,8 @@ void qlip_device_step(void) {
        * uIP payload buffer; split at the negotiated MSS instead. */
       if(d->protocol==1 && s->tcp) {
         unsigned mss=(unsigned)s->tcp->mss;
-        if(mss>UIP_BUFSIZE-UIP_TCPIP_HLEN)
-          mss=UIP_BUFSIZE-UIP_TCPIP_HLEN;
+        if(mss>UIP_BUFSIZE-UIP_LLH_LEN-UIP_TCPIP_HLEN)
+          mss=UIP_BUFSIZE-UIP_LLH_LEN-UIP_TCPIP_HLEN;
         if(n>mss)n=mss;
       }
 #ifdef QLIP_TRACE

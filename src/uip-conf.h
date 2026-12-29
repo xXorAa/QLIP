@@ -7,9 +7,16 @@ typedef uint16_t u16_t;
 typedef unsigned short uip_stats_t;
 #define UIP_CONF_MAX_CONNECTIONS 4
 #define UIP_CONF_MAX_LISTENPORTS 4
+#ifdef QLIP_CP2200
+#define UIP_CONF_BUFFER_SIZE 614
+#define UIP_CONF_LLH_LEN 14
+#else
 #define UIP_CONF_BUFFER_SIZE 600
 #define UIP_CONF_LLH_LEN 0
+#endif
+#ifndef UIP_CONF_BYTE_ORDER
 #define UIP_CONF_BYTE_ORDER 1234
+#endif
 #define UIP_CONF_LOGGING 0
 #define UIP_CONF_UDP 1
 #define UIP_CONF_UDP_CONNS 4

@@ -18,7 +18,11 @@ static void mark(const char *file) {
 int main(void) {
   int rc;
   mark("WIN1_STEP0");
+#ifdef QLIP_CP2200
+  rc=qlip_init("CP2200");
+#else
   rc=qlip_init("SER1I");
+#endif
   mark("WIN1_STEP1");
   if(rc)return 10;
   rc=qlip_device_install();
